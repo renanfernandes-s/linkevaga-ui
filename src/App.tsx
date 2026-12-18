@@ -19,6 +19,7 @@ import {
   type ServiceItem,
 } from "./data/mockData";
 import { MonthCalendar } from "./components/MonthCalendar";
+import { AdminPanel } from "./pages/AdminPanel";
 
 export function App() {
   const isProfessionalPreview =
@@ -34,6 +35,9 @@ export function App() {
   );
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [proTab, setProTab] = useState<
+    "AGENDA" | "SERVICOS" | "BLOQUEIOS" | "CONFIG"
+  >("AGENDA");
   const formatSelectedDateLabel = (date: string) =>
     new Intl.DateTimeFormat("pt-BR", {
       day: "2-digit",
@@ -255,25 +259,45 @@ export function App() {
               <nav className="mt-6 space-y-1.5">
                 <button
                   type="button"
-                  className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-blue-600 text-white font-semibold text-sm shadow-md shadow-blue-100"
+                  onClick={() => setProTab("AGENDA")}
+                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm transition cursor-pointer ${
+                    proTab === "AGENDA"
+                      ? "bg-blue-600 text-white font-semibold shadow-md shadow-blue-100"
+                      : "text-slate-600 hover:bg-slate-50 font-medium"
+                  }`}
                 >
                   <LayoutDashboard className="w-4 h-4" /> Agenda
                 </button>
                 <button
                   type="button"
-                  className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-slate-600 hover:bg-slate-50 font-medium text-sm"
+                  onClick={() => setProTab("SERVICOS")}
+                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm transition cursor-pointer ${
+                    proTab === "SERVICOS"
+                      ? "bg-blue-600 text-white font-semibold shadow-md shadow-blue-100"
+                      : "text-slate-600 hover:bg-slate-50 font-medium"
+                  }`}
                 >
                   <Scissors className="w-4 h-4" /> Serviços
                 </button>
                 <button
                   type="button"
-                  className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-slate-600 hover:bg-slate-50 font-medium text-sm"
+                  onClick={() => setProTab("BLOQUEIOS")}
+                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm transition cursor-pointer ${
+                    proTab === "BLOQUEIOS"
+                      ? "bg-blue-600 text-white font-semibold shadow-md shadow-blue-100"
+                      : "text-slate-600 hover:bg-slate-50 font-medium"
+                  }`}
                 >
                   <Calendar className="w-4 h-4" /> Bloqueios
                 </button>
                 <button
                   type="button"
-                  className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-slate-600 hover:bg-slate-50 font-medium text-sm"
+                  onClick={() => setProTab("CONFIG")}
+                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm transition cursor-pointer ${
+                    proTab === "CONFIG"
+                      ? "bg-blue-600 text-white font-semibold shadow-md shadow-blue-100"
+                      : "text-slate-600 hover:bg-slate-50 font-medium"
+                  }`}
                 >
                   <Settings className="w-4 h-4" /> Configurações
                 </button>
@@ -311,80 +335,86 @@ export function App() {
 
           {/* Área Central */}
           <main className="md:col-span-9 space-y-5">
-            <MonthCalendar
-              selectedDate={selectedDate}
-              onSelectDate={setSelectedDate}
-            />
+            {proTab === "AGENDA" && (
+              <>
+                <MonthCalendar
+                  selectedDate={selectedDate}
+                  onSelectDate={setSelectedDate}
+                />
 
-            {/* Lista de Agendamentos e Horários Livres do Dia (Largura total) */}
-            <div className="bg-white rounded-3xl p-5 shadow-xs border border-slate-100 space-y-5">
-              <div>
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                    <Calendar className="w-5 h-5 text-blue-600" />
-                    Agenda do Dia ({formatSelectedDateLabel(selectedDate)})
-                  </h3>
-                  <span className="text-xs font-semibold text-slate-400">
-                    {APPOINTMENTS_MOCK.length} clientes
-                  </span>
-                </div>
-
-                <div className="space-y-3">
-                  {APPOINTMENTS_MOCK.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50/70 border border-slate-100"
-                    >
-                      <div className="flex items-center gap-3.5">
-                        <div className="border-l-4 border-blue-600 pl-3">
-                          <p className="text-sm font-bold text-slate-800">
-                            {item.startTime}
-                          </p>
-                          <p className="text-xs text-slate-400">
-                            às {item.endTime}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-sm font-bold text-slate-800">
-                            {item.clientName}
-                          </p>
-                          <p className="text-xs text-slate-500">
-                            {item.serviceName}
-                          </p>
-                        </div>
-                      </div>
-
-                      <a
-                        href={`https://wa.me/${item.clientPhone.replace(/\D/g, "")}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title="Chamar no WhatsApp"
-                        className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition"
-                      >
-                        <MessageCircle className="w-4 h-4" />
-                      </a>
+                {/* Lista de Agendamentos e Horários Livres do Dia (Largura total) */}
+                <div className="bg-white rounded-3xl p-5 shadow-xs border border-slate-100 space-y-5">
+                  <div>
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="font-bold text-slate-800 flex items-center gap-2">
+                        <Calendar className="w-5 h-5 text-blue-600" />
+                        Agenda do Dia ({formatSelectedDateLabel(selectedDate)})
+                      </h3>
+                      <span className="text-xs font-semibold text-slate-400">
+                        {APPOINTMENTS_MOCK.length} clientes
+                      </span>
                     </div>
-                  ))}
-                </div>
-              </div>
 
-              {/* Horários ainda livres neste dia */}
-              <div className="pt-4 border-t border-slate-100">
-                <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2.5">
-                  Horários livres neste dia
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {currentDaySlots.map((slot) => (
-                    <span
-                      key={slot}
-                      className="px-3 py-1.5 rounded-xl bg-blue-50 text-blue-600 font-bold text-xs"
-                    >
-                      {slot}
-                    </span>
-                  ))}
+                    <div className="space-y-3">
+                      {APPOINTMENTS_MOCK.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50/70 border border-slate-100"
+                        >
+                          <div className="flex items-center gap-3.5">
+                            <div className="border-l-4 border-blue-600 pl-3">
+                              <p className="text-sm font-bold text-slate-800">
+                                {item.startTime}
+                              </p>
+                              <p className="text-xs text-slate-400">
+                                às {item.endTime}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-sm font-bold text-slate-800">
+                                {item.clientName}
+                              </p>
+                              <p className="text-xs text-slate-500">
+                                {item.serviceName}
+                              </p>
+                            </div>
+                          </div>
+
+                          <a
+                            href={`https://wa.me/${item.clientPhone.replace(/\D/g, "")}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Chamar no WhatsApp"
+                            className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition"
+                          >
+                            <MessageCircle className="w-4 h-4" />
+                          </a>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Horários ainda livres neste dia */}
+                  <div className="pt-4 border-t border-slate-100">
+                    <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2.5">
+                      Horários livres neste dia
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {currentDaySlots.map((slot) => (
+                        <span
+                          key={slot}
+                          className="px-3 py-1.5 rounded-xl bg-blue-50 text-blue-600 font-bold text-xs"
+                        >
+                          {slot}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
+              </>
+            )}
+
+            {(proTab === "SERVICOS" || proTab === "CONFIG") && <AdminPanel />}
           </main>
         </div>
       )}
