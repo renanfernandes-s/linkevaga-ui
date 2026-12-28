@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Calendar,
   Clock,
@@ -13,13 +13,17 @@ import {
 } from "lucide-react";
 import {
   PROFESSIONAL_MOCK,
-  SERVICES_MOCK,
-  AVAILABLE_SLOTS_MOCK,
   APPOINTMENTS_MOCK,
-  type ServiceItem,
+  AVAILABLE_SLOTS_MOCK,
 } from "./data/mockData";
 import { MonthCalendar } from "./components/MonthCalendar";
 import { AdminPanel } from "./pages/AdminPanel";
+import {
+  publicApi,
+  groupServicesByCategory,
+  type ProfessionalProfile,
+  type ServiceItem,
+} from "./services/api";
 
 export function App() {
   const isProfessionalPreview =
@@ -31,19 +35,129 @@ export function App() {
   );
   const [selectedDate, setSelectedDate] = useState("2026-12-16");
   const [selectedService, setSelectedService] = useState<ServiceItem | null>(
-    SERVICES_MOCK[0],
+    null,
   );
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [proTab, setProTab] = useState<
     "AGENDA" | "SERVICOS" | "BLOQUEIOS" | "CONFIG"
   >("AGENDA");
+
+  const SLUG = "studio-da-ana";
+  const [profile, setProfile] = useState<ProfessionalProfile | null>(null);
+  const [loadingProfile, setLoadingProfile] = useState(true);
+  const [availableSlots, setAvailableSlots] = useState<string[]>([]);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+
+  // Formulário rápido de confirmação do cliente
+  const [clientName, setClientName] = useState("");
+  const [clientPhone, setClientPhone] = useState("");
+  const [bookingLoading, setBookingLoading] = useState(false);
+  const [bookingMessage, setBookingMessage] = useState<{
+    type: "ok" | "error";
+    text: string;
+  } | null>(null);
+
+  // Carrega perfil do profissional e serviços
+  useEffect(() => {
+    async function loadProfile() {
+      try {
+        setLoadingProfile(true);
+        const data = await publicApi.getProfile(SLUG);
+        setProfile(data);
+        if (data.services.length > 0) {
+          setSelectedService(data.services[0]);
+        }
+      } catch (error) {
+        setBookingMessage({
+          type: "error",
+          text: "Erro ao carregar perfil do profissional.",
+        });
+      } finally {
+        setLoadingProfile(false);
+      }
+    }
+
+    loadProfile();
+  }, []);
+
+  // Recarrega horários disponíveis quando a data ou serviço selecionado muda
+  useEffect(() => {
+    if (!selectedService || !selectedDate) return;
+
+    async function loadAvailability() {
+      try {
+        setLoadingSlots(true);
+        setSelectedTime(null);
+        const slots = await publicApi.getAvailability(
+          SLUG,
+          selectedService!.id,
+          selectedDate,
+        );
+        setAvailableSlots(slots);
+      } catch {
+        setAvailableSlots([]);
+      } finally {
+        setLoadingSlots(false);
+      }
+    }
+
+    loadAvailability();
+  }, [selectedService, selectedDate]);
+
+  // Envia o agendamento para o backend
+  async function handleConfirmBooking(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedService || !selectedTime) return;
+
+    try {
+      setBookingLoading(true);
+      setBookingMessage(null);
+      await publicApi.createAppointment(SLUG, {
+        serviceId: selectedService.id,
+        appointmentDate: selectedDate,
+        startTime: selectedTime.slice(0, 5), // envia apenas HH:mm
+        clientName: clientName.trim(),
+        clientPhone: clientPhone.replace(/\D/g, ""), // envia apenas os dígitos do telefone
+      });
+      setBookingMessage({
+        type: "ok",
+        text: `Agendamento confirmado para ${selectedService.name} em ${formatSelectedDateLabel(selectedDate)} às ${selectedTime}.`,
+      });
+      setClientName("");
+      setClientPhone("");
+      setSelectedTime(null);
+
+      // Atualiza os horários livres imediatamente para o slot recém-agendado sumir da lista
+      const updatedSlots = await publicApi.getAvailability(
+        SLUG,
+        selectedService.id,
+        selectedDate,
+      );
+      setAvailableSlots(updatedSlots);
+    } catch (error) {
+      setBookingMessage({
+        type: "error",
+        text:
+          error instanceof Error
+            ? error.message
+            : "Erro ao confirmar agendamento. Tente novamente.",
+      });
+    } finally {
+      setBookingLoading(false);
+    }
+  }
+
+  const groupedServices = groupServicesByCategory(profile?.services ?? []);
+  const serviceCategories = Object.keys(groupedServices);
+
   const formatSelectedDateLabel = (date: string) =>
     new Intl.DateTimeFormat("pt-BR", {
       day: "2-digit",
       month: "long",
       year: "numeric",
     }).format(new Date(`${date}T12:00:00`));
+
   const bookedSlots = new Set(
     APPOINTMENTS_MOCK.flatMap((item) => [item.startTime, item.endTime]),
   );
@@ -132,7 +246,7 @@ export function App() {
               {PROFESSIONAL_MOCK.bio}
             </p>
 
-            {/* Vitrine de Trabalhos (Visual de rede social sem complexidade de feed) */}
+            {/* Vitrine de Trabalhos */}
             <div className="grid grid-cols-3 gap-2 mt-5">
               {PROFESSIONAL_MOCK.portfolio.map((img, index) => (
                 <img
@@ -154,43 +268,61 @@ export function App() {
               </h2>
             </div>
 
-            <div className="space-y-2.5">
-              {SERVICES_MOCK.map((service) => {
-                const isSelected = selectedService?.id === service.id;
-                return (
-                  <button
-                    key={service.id}
-                    onClick={() => {
-                      setSelectedService(service);
-                      setSelectedTime(null);
-                    }}
-                    className={`w-full text-left p-4 rounded-2xl border transition cursor-pointer flex items-center justify-between gap-4 ${
-                      isSelected
-                        ? "border-blue-600 bg-blue-50/50"
-                        : "border-slate-100 hover:border-slate-200 bg-slate-50/50"
-                    }`}
-                  >
-                    <div>
-                      <p className="font-bold text-slate-800 text-sm">
-                        {service.name}
-                      </p>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {service.description}
-                      </p>
-                      <span className="inline-flex items-center gap-1 text-xs text-slate-400 mt-2">
-                        <Clock className="w-3.5 h-3.5" />{" "}
-                        {service.durationMinutes} min
-                      </span>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <span className="font-bold text-blue-600 text-sm">
-                        {formatPrice(service.priceCents)}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+            {loadingProfile ? (
+              <p className="text-sm text-slate-400">Carregando serviços...</p>
+            ) : serviceCategories.length === 0 ? (
+              <p className="text-sm text-slate-400">
+                Nenhum serviço disponível no momento.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                {serviceCategories.map((cat) => (
+                  <div key={cat} className="space-y-2">
+                    <h3 className="text-xs font-bold uppercase tracking-wide text-blue-600">
+                      {cat}
+                    </h3>
+                    {groupedServices[cat].map((service) => {
+                      const isSelected = selectedService?.id === service.id;
+                      return (
+                        <button
+                          key={service.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedService(service);
+                            setBookingMessage(null);
+                          }}
+                          className={`w-full text-left p-4 rounded-2xl border transition cursor-pointer flex items-center justify-between gap-4 ${
+                            isSelected
+                              ? "border-blue-600 bg-blue-50/50"
+                              : "border-slate-100 hover:border-slate-200 bg-slate-50/50"
+                          }`}
+                        >
+                          <div>
+                            <p className="font-bold text-slate-800 text-sm">
+                              {service.name}
+                            </p>
+                            {service.description && (
+                              <p className="text-xs text-slate-500 mt-0.5">
+                                {service.description}
+                              </p>
+                            )}
+                            <span className="inline-flex items-center gap-1 text-xs text-slate-400 mt-2">
+                              <Clock className="w-3.5 h-3.5" />{" "}
+                              {service.durationMinutes} min
+                            </span>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <span className="font-bold text-blue-600 text-sm">
+                              {formatPrice(service.priceCents)}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
 
           {/* Passo 2: Data e Horários Livres */}
@@ -199,38 +331,92 @@ export function App() {
             onSelectDate={setSelectedDate}
           />
 
-          <section className="bg-white rounded-3xl p-5 shadow-xs border border-slate-100">
-            <h2 className="text-base font-bold text-slate-800 mb-3">
-              Horários disponíveis
+          <section className="bg-white rounded-3xl p-5 shadow-xs border border-slate-100 space-y-4">
+            <h2 className="text-base font-bold text-slate-800">
+              Horários disponíveis ({formatSelectedDateLabel(selectedDate)})
             </h2>
-            <div className="grid grid-cols-4 gap-2.5">
-              {AVAILABLE_SLOTS_MOCK.map((slot) => (
-                <button
-                  key={slot}
-                  onClick={() => setSelectedTime(slot)}
-                  className={`py-2.5 rounded-xl text-sm font-bold transition cursor-pointer ${
-                    selectedTime === slot
-                      ? "bg-blue-600 text-white shadow-md shadow-blue-200"
-                      : "bg-slate-50 text-slate-700 hover:bg-blue-50 hover:text-blue-600"
-                  }`}
-                >
-                  {slot}
-                </button>
-              ))}
-            </div>
+
+            {bookingMessage && (
+              <div
+                className={`px-4 py-3 rounded-2xl text-sm font-medium ${
+                  bookingMessage.type === "ok"
+                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                    : "bg-red-50 text-red-700 border border-red-200"
+                }`}
+              >
+                {bookingMessage.text}
+              </div>
+            )}
+
+            {loadingSlots ? (
+              <p className="text-sm text-slate-400">
+                Buscando horários livres...
+              </p>
+            ) : availableSlots.length === 0 ? (
+              <p className="text-sm text-slate-400">
+                Não há horários livres para este dia. Escolha outra data acima.
+              </p>
+            ) : (
+              <div className="grid grid-cols-4 gap-2.5">
+                {availableSlots.map((slot) => (
+                  <button
+                    key={slot}
+                    type="button"
+                    onClick={() => {
+                      setSelectedTime(slot);
+                      setBookingMessage(null);
+                    }}
+                    className={`py-2.5 rounded-xl text-sm font-bold transition cursor-pointer ${
+                      selectedTime === slot
+                        ? "bg-blue-600 text-white shadow-md shadow-blue-200"
+                        : "bg-slate-50 text-slate-700 hover:bg-blue-50 hover:text-blue-600"
+                    }`}
+                  >
+                    {slot}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {selectedService && selectedTime && (
-              <button
-                onClick={() =>
-                  alert(
-                    `Próximo passo: Tela de Login rápido do cliente para confirmar ${selectedService.name} às ${selectedTime}!`,
-                  )
-                }
-                className="w-full mt-5 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3.5 rounded-2xl shadow-lg shadow-blue-200 transition cursor-pointer flex items-center justify-center gap-2"
+              <form
+                onSubmit={handleConfirmBooking}
+                className="pt-4 border-t border-slate-100 space-y-3"
               >
-                <UserCheck className="w-5 h-5" />
-                Agendar {selectedService.name} às {selectedTime}
-              </button>
+                <p className="text-sm font-bold text-slate-800">
+                  Seus dados para confirmar {selectedService.name} às{" "}
+                  {selectedTime}
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    type="text"
+                    required
+                    value={clientName}
+                    onChange={(e) => setClientName(e.target.value)}
+                    placeholder="Seu nome"
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  <input
+                    type="tel"
+                    required
+                    value={clientPhone}
+                    onChange={(e) => setClientPhone(e.target.value)}
+                    placeholder="WhatsApp (ex.: 21999999999)"
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={bookingLoading}
+                  className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold py-3.5 rounded-2xl shadow-lg shadow-blue-200 transition cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <UserCheck className="w-5 h-5" />
+                  {bookingLoading
+                    ? "Confirmando..."
+                    : `Confirmar ${selectedService.name} às ${selectedTime}`}
+                </button>
+              </form>
             )}
           </section>
         </main>
@@ -304,7 +490,7 @@ export function App() {
               </nav>
             </div>
 
-            {/* Card Azul de Destaque (Agora no canto esquerdo) */}
+            {/* Card Azul de Destaque */}
             <div className="bg-gradient-to-br from-blue-600 to-blue-500 rounded-3xl p-5 text-white flex flex-col justify-between shadow-lg shadow-blue-200">
               <div>
                 <span className="text-xs font-semibold uppercase tracking-wider bg-white/20 px-2.5 py-1 rounded-full">
@@ -342,7 +528,7 @@ export function App() {
                   onSelectDate={setSelectedDate}
                 />
 
-                {/* Lista de Agendamentos e Horários Livres do Dia (Largura total) */}
+                {/* Lista de Agendamentos e Horários Livres do Dia */}
                 <div className="bg-white rounded-3xl p-5 shadow-xs border border-slate-100 space-y-5">
                   <div>
                     <div className="flex items-center justify-between mb-4">

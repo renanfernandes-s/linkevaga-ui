@@ -27,7 +27,7 @@ export interface WorkingHour {
 
 export interface AppointmentPayload {
   serviceId: string;
-  date: string;
+  appointmentDate: string;
   startTime: string;
   clientName: string;
   clientPhone: string;
