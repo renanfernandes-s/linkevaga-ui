@@ -42,6 +42,18 @@ export interface ServiceItemPayload {
   active?: boolean;
 }
 
+export interface AppointmentItem {
+  id: string;
+  serviceId: string;
+  serviceName: string;
+  appointmentDate: string;
+  startTime: string;
+  clientName: string;
+  clientPhone: string;
+  status: string;
+  endTime?: string;
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {
     headers: {
@@ -102,6 +114,9 @@ export const adminApi = {
 
   getWorkingHours: (slug: string) =>
     request<WorkingHour[]>(`/admin/${slug}/working-hours`),
+
+  getAppointments: (slug: string, date: string) =>
+    request<AppointmentItem[]>(`/admin/${slug}/appointments?date=${encodeURIComponent(date)}`),
 
   saveWorkingHours: (slug: string, hours: WorkingHour[]) =>
     request<WorkingHour[]>(`/admin/${slug}/working-hours`, {

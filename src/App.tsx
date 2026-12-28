@@ -11,18 +11,16 @@ import {
   Scissors,
   Settings,
 } from "lucide-react";
-import {
-  PROFESSIONAL_MOCK,
-  APPOINTMENTS_MOCK,
-  AVAILABLE_SLOTS_MOCK,
-} from "./data/mockData";
+import { PROFESSIONAL_MOCK } from "./data/mockData";
 import { MonthCalendar } from "./components/MonthCalendar";
 import { AdminPanel } from "./pages/AdminPanel";
 import {
   publicApi,
+  adminApi,
   groupServicesByCategory,
   type ProfessionalProfile,
   type ServiceItem,
+  type AppointmentItem,
 } from "./services/api";
 
 export function App() {
@@ -58,6 +56,9 @@ export function App() {
     text: string;
   } | null>(null);
 
+  const [appointments, setAppointments] = useState<AppointmentItem[]>([]);
+  const [loadingAppointments, setLoadingAppointments] = useState(false);
+
   // Carrega perfil do profissional e serviços
   useEffect(() => {
     async function loadProfile() {
@@ -68,7 +69,7 @@ export function App() {
         if (data.services.length > 0) {
           setSelectedService(data.services[0]);
         }
-      } catch (error) {
+      } catch {
         setBookingMessage({
           type: "error",
           text: "Erro ao carregar perfil do profissional.",
@@ -104,6 +105,25 @@ export function App() {
 
     loadAvailability();
   }, [selectedService, selectedDate]);
+
+  // Carrega os agendamentos reais da aba Agenda (PRO)
+  useEffect(() => {
+    if (viewMode !== "PRO" || proTab !== "AGENDA" || !selectedDate) return;
+
+    async function loadAppointments() {
+      try {
+        setLoadingAppointments(true);
+        const data = await adminApi.getAppointments(SLUG, selectedDate);
+        setAppointments(data);
+      } catch {
+        setAppointments([]);
+      } finally {
+        setLoadingAppointments(false);
+      }
+    }
+
+    loadAppointments();
+  }, [viewMode, proTab, selectedDate]);
 
   // Envia o agendamento para o backend
   async function handleConfirmBooking(e: React.FormEvent) {
@@ -157,13 +177,6 @@ export function App() {
       month: "long",
       year: "numeric",
     }).format(new Date(`${date}T12:00:00`));
-
-  const bookedSlots = new Set(
-    APPOINTMENTS_MOCK.flatMap((item) => [item.startTime, item.endTime]),
-  );
-  const currentDaySlots = AVAILABLE_SLOTS_MOCK.filter(
-    (slot) => !bookedSlots.has(slot),
-  );
 
   const formatPrice = (cents: number) =>
     (cents / 100).toLocaleString("pt-BR", {
@@ -491,7 +504,7 @@ export function App() {
             </div>
 
             {/* Card Azul de Destaque */}
-            <div className="bg-gradient-to-br from-blue-600 to-blue-500 rounded-3xl p-5 text-white flex flex-col justify-between shadow-lg shadow-blue-200">
+            <div className="bg-linear-to-br from-blue-600 to-blue-500 rounded-3xl p-5 text-white flex flex-col justify-between shadow-lg shadow-blue-200">
               <div>
                 <span className="text-xs font-semibold uppercase tracking-wider bg-white/20 px-2.5 py-1 rounded-full">
                   Link da Bio
@@ -528,7 +541,7 @@ export function App() {
                   onSelectDate={setSelectedDate}
                 />
 
-                {/* Lista de Agendamentos e Horários Livres do Dia */}
+                {/* Lista de Agendamentos Reais do Dia */}
                 <div className="bg-white rounded-3xl p-5 shadow-xs border border-slate-100 space-y-5">
                   <div>
                     <div className="flex items-center justify-between mb-4">
@@ -537,64 +550,57 @@ export function App() {
                         Agenda do Dia ({formatSelectedDateLabel(selectedDate)})
                       </h3>
                       <span className="text-xs font-semibold text-slate-400">
-                        {APPOINTMENTS_MOCK.length} clientes
+                        {appointments.length}{" "}
+                        {appointments.length === 1 ? "cliente" : "clientes"}
                       </span>
                     </div>
 
-                    <div className="space-y-3">
-                      {APPOINTMENTS_MOCK.map((item) => (
-                        <div
-                          key={item.id}
-                          className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50/70 border border-slate-100"
-                        >
-                          <div className="flex items-center gap-3.5">
-                            <div className="border-l-4 border-blue-600 pl-3">
-                              <p className="text-sm font-bold text-slate-800">
-                                {item.startTime}
-                              </p>
-                              <p className="text-xs text-slate-400">
-                                às {item.endTime}
-                              </p>
-                            </div>
-                            <div>
-                              <p className="text-sm font-bold text-slate-800">
-                                {item.clientName}
-                              </p>
-                              <p className="text-xs text-slate-500">
-                                {item.serviceName}
-                              </p>
-                            </div>
-                          </div>
-
-                          <a
-                            href={`https://wa.me/${item.clientPhone.replace(/\D/g, "")}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title="Chamar no WhatsApp"
-                            className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition"
+                    {loadingAppointments ? (
+                      <p className="text-sm text-slate-400">
+                        Carregando agendamentos...
+                      </p>
+                    ) : appointments.length === 0 ? (
+                      <p className="text-sm text-slate-400">
+                        Nenhum agendamento para este dia.
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {appointments.map((item) => (
+                          <div
+                            key={item.id}
+                            className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50/70 border border-slate-100"
                           >
-                            <MessageCircle className="w-4 h-4" />
-                          </a>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Horários ainda livres neste dia */}
-                  <div className="pt-4 border-t border-slate-100">
-                    <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2.5">
-                      Horários livres neste dia
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {currentDaySlots.map((slot) => (
-                        <span
-                          key={slot}
-                          className="px-3 py-1.5 rounded-xl bg-blue-50 text-blue-600 font-bold text-xs"
-                        >
-                          {slot}
-                        </span>
-                      ))}
-                    </div>
+                            <div className="flex items-center gap-3.5">
+                              <div className="border-l-4 border-blue-600 pl-3">
+                                <p className="text-sm font-bold text-slate-800">
+                                  {item.startTime.slice(0, 5)}
+                                </p>
+                                <p className="text-xs text-slate-400">
+                                  às {item.endTime?.slice(0, 5)}
+                                </p>
+                              </div>
+                              <div>
+                                <p className="text-sm font-bold text-slate-800">
+                                  {item.clientName}
+                                </p>
+                                <p className="text-xs text-slate-500">
+                                  {item.serviceName}
+                                </p>
+                              </div>
+                            </div>
+                            <a
+                              href={`https://wa.me/55${item.clientPhone.replace(/\D/g, "")}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Chamar no WhatsApp"
+                              className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition"
+                            >
+                              <MessageCircle className="w-4 h-4" />
+                            </a>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               </>
